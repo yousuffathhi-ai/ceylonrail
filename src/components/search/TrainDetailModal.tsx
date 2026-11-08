@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   FileDown,
   ListTodo,
+  Share2,
 } from 'lucide-react';
 import { TrainSchedule, Language, SeatClass } from '../../types';
 import { translations } from '../../data/localization';
@@ -23,6 +24,7 @@ import {
 } from '../../utils/calendar';
 import { toggleBookmark, isBookmarked, DelayState } from '../../utils/offlineStorage';
 import { WeatherWidget } from '../common/WeatherWidget';
+import { RouteElevationChart } from '../common/RouteElevationChart';
 import { CoachArrangementVisualizer } from './CoachArrangementVisualizer';
 import { RouteLineMapVisualizer } from './RouteLineMapVisualizer';
 
@@ -49,6 +51,7 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
   const [selectedClass, setSelectedClass] = useState<SeatClass>(train.classes[0]);
   const [calendarAdded, setCalendarAdded] = useState(false);
   const [icsDownloaded, setIcsDownloaded] = useState(false);
+  const [shareSuccess, setShareSuccess] = useState(false);
   const [bookmarked, setBookmarked] = useState(() => isBookmarked(train.train_id));
 
   const handleToggleBookmark = () => {
@@ -64,6 +67,49 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
     });
     setBookmarked(newState);
     if (onBookmarkChanged) onBookmarkChanged();
+  };
+
+  const handleShareTrip = async () => {
+    const fare =
+      selectedClass === '3rd Class'
+        ? train.estimated_fare_lkr.third
+        : selectedClass === '1st AC'
+        ? train.estimated_fare_lkr.first_ac || 3200
+        : selectedClass === '1st Observation'
+        ? train.estimated_fare_lkr.first_obs || 4500
+        : train.estimated_fare_lkr.second;
+
+    const tripText = `🚂 Sri Lanka Railways: ${train.train_name} (No. ${train.train_id})\n📍 ${train.origin} ➔ ${train.destination}\n⏰ Departure: ${train.departure_time} | Arrival: ${train.arrival_time}\n📅 Date: ${travelDate || 'Today'}\n💺 Class: ${selectedClass} (~${fare} LKR)\n🛤️ Route: ${train.line}\n\nView live schedule, route elevation & real-time weather on Ceylon Rail: https://ceylonrail.vercel.app/`;
+
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: `${train.train_name} (${train.train_id}) - Ceylon Rail`,
+          text: tripText,
+          url: 'https://ceylonrail.vercel.app/',
+        });
+        setShareSuccess(true);
+        setTimeout(() => setShareSuccess(false), 3000);
+        return;
+      } catch (err: unknown) {
+        if ((err as Error)?.name !== 'AbortError') {
+          console.warn('Share API error, falling back to clipboard', err);
+        } else {
+          return;
+        }
+      }
+    }
+
+    // Fallback: Copy to clipboard
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(tripText);
+        setShareSuccess(true);
+        setTimeout(() => setShareSuccess(false), 3000);
+      }
+    } catch (e) {
+      console.error('Clipboard copy failed', e);
+    }
   };
 
   const handleSyncGoogleCalendar = () => {
@@ -143,26 +189,46 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
                 </span>
               )}
             </div>
-            <button
-              onClick={handleToggleBookmark}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-colors border ${
-                bookmarked
-                  ? 'bg-[#D4A359] text-[#12241C] border-[#D4A359]'
-                  : 'bg-[#234534] text-[#E0EBE4] border-[#38664D] hover:bg-[#2C5641]'
-              }`}
-            >
-              {bookmarked ? (
-                <>
-                  <BookmarkCheck className="w-3.5 h-3.5" />
-                  <span>Saved</span>
-                </>
-              ) : (
-                <>
-                  <Bookmark className="w-3.5 h-3.5" />
-                  <span>Save</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={handleShareTrip}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-colors border bg-[#234534] text-[#E0EBE4] border-[#38664D] hover:bg-[#2C5641]"
+                title="Share trip details via Web Share API or Clipboard"
+              >
+                {shareSuccess ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-[#4ADE80]" />
+                    <span className="text-[#86EFAC]">Shared!</span>
+                  </>
+                ) : (
+                  <>
+                    <Share2 className="w-3.5 h-3.5 text-[#D4A359]" />
+                    <span>Share</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleToggleBookmark}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-colors border ${
+                  bookmarked
+                    ? 'bg-[#D4A359] text-[#12241C] border-[#D4A359]'
+                    : 'bg-[#234534] text-[#E0EBE4] border-[#38664D] hover:bg-[#2C5641]'
+                }`}
+              >
+                {bookmarked ? (
+                  <>
+                    <BookmarkCheck className="w-3.5 h-3.5" />
+                    <span>Saved</span>
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="w-3.5 h-3.5" />
+                    <span>Save</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -236,19 +302,19 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
               <span className="text-[11px] text-[#69655E] font-medium">Date: {travelDate}</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <button
                 onClick={handleSyncGoogleCalendar}
-                className="flex items-center justify-center gap-1.5 bg-[#5B7B6E] hover:bg-[#4E6B5F] text-white text-xs font-medium py-2 px-3 rounded-lg shadow-xs transition-colors"
+                className="flex items-center justify-center gap-1.5 bg-[#5B7B6E] hover:bg-[#4E6B5F] text-white text-xs font-medium py-2 px-2.5 rounded-lg shadow-xs transition-colors"
                 title="Add directly to your Google Calendar"
               >
                 {calendarAdded ? <Check className="w-3.5 h-3.5" /> : <Calendar className="w-3.5 h-3.5" />}
-                <span>{calendarAdded ? 'Opening Calendar...' : 'Google Calendar'}</span>
+                <span className="truncate">{calendarAdded ? 'Opening...' : 'Calendar'}</span>
               </button>
 
               <button
                 onClick={handleDownloadIcs}
-                className={`flex items-center justify-center gap-1.5 text-xs font-medium py-2 px-3 rounded-lg border transition-colors ${
+                className={`flex items-center justify-center gap-1.5 text-xs font-medium py-2 px-2.5 rounded-lg border transition-colors ${
                   icsDownloaded
                     ? 'bg-[#2F7E4E] text-white border-[#2F7E4E]'
                     : 'bg-[#DDD5C5] hover:bg-[#D0C7B4] text-[#262421] border-[#C2B79F]'
@@ -256,19 +322,35 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
                 title="Download .ICS for Apple Calendar, Outlook & mobile calendars"
               >
                 {icsDownloaded ? <Check className="w-3.5 h-3.5" /> : <FileDown className="w-3.5 h-3.5 text-[#635F57]" />}
-                <span>{icsDownloaded ? 'Downloaded (.ICS)' : 'Export .ICS'}</span>
+                <span className="truncate">{icsDownloaded ? 'Exported' : '.ICS'}</span>
               </button>
 
               <button
                 onClick={handleGoogleTasks}
-                className="flex items-center justify-center gap-1.5 bg-[#DDD5C5] hover:bg-[#D0C7B4] text-[#262421] text-xs font-medium py-2 px-3 rounded-lg border border-[#C2B79F] transition-colors"
+                className="flex items-center justify-center gap-1.5 bg-[#DDD5C5] hover:bg-[#D0C7B4] text-[#262421] text-xs font-medium py-2 px-2.5 rounded-lg border border-[#C2B79F] transition-colors"
                 title="Add boarding reminder to Google Tasks"
               >
                 <ListTodo className="w-3.5 h-3.5 text-[#635F57]" />
-                <span>Google Tasks</span>
+                <span className="truncate">Tasks</span>
+              </button>
+
+              <button
+                onClick={handleShareTrip}
+                className={`flex items-center justify-center gap-1.5 text-xs font-medium py-2 px-2.5 rounded-lg border transition-colors ${
+                  shareSuccess
+                    ? 'bg-[#173024] text-[#D4A359] border-[#173024]'
+                    : 'bg-[#FAF7F2] hover:bg-[#EAE4D7] text-[#173024] border-[#C8C0AF]'
+                }`}
+                title="Share train schedule details with friends or family"
+              >
+                {shareSuccess ? <Check className="w-3.5 h-3.5 text-[#4ADE80]" /> : <Share2 className="w-3.5 h-3.5 text-[#B87D28]" />}
+                <span className="truncate">{shareSuccess ? 'Shared!' : 'Share Trip'}</span>
               </button>
             </div>
           </div>
+
+          {/* Route Elevation Profile Chart */}
+          <RouteElevationChart train={train} compact />
 
           {/* Stylized Route Line Map Visualizer */}
           <RouteLineMapVisualizer train={train} />

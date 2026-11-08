@@ -1,0 +1,10 @@
+# Ceylon Rail Robots Configuration
+# https://ceylonrail.vercel.app/
+# Sri Lanka Railways Timetable, Train Schedules & Travel Companion
+
+User-agent: *
+Allow: /
+
+# Host & Sitemap Specifications
+Host: https://ceylonrail.vercel.app
+Sitemap: https://ceylonrail.vercel.app/sitemap.xml

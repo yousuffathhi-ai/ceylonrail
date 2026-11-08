@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <!-- Homepage & Core Timetable Finder -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://ceylonrail.vercel.app/images/ella.jpeg</image:loc>
+      <image:title>Ceylon Rail - Sri Lanka Railways Main Line &amp; Scenic Hill Country</image:title>
+      <image:caption>Authentic Sri Lanka Railways locomotive crossing Demodara Nine Arch Bridge</image:caption>
+    </image:image>
+  </url>
+
+  <!-- Live Train Schedules & Station Timetable Search -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/search</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>hourly</changefreq>
+    <priority>0.9</priority>
+  </url>
+
+  <!-- Interactive Sri Lanka Railway Route Map & Station Elevations -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/route-map</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://ceylonrail.vercel.app/images/kandy.jpeg</image:loc>
+      <image:title>Sri Lanka Railways Interactive Network Map</image:title>
+    </image:image>
+  </url>
+
+  <!-- Official Sri Lanka Railway Apps & Offline Companion -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/apps</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <!-- Sri Lanka Railways Cultural Heritage Archive & Named Expresses -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/heritage</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://ceylonrail.vercel.app/images/yaldevi.jpeg</image:loc>
+      <image:title>Sri Lanka Railways Heritage Trains and Express History</image:title>
+    </image:image>
+  </url>
+
+  <!-- Bookmarked Trains & Personal Saved Departures -->
+  <url>
+    <loc>https://ceylonrail.vercel.app/saved</loc>
+    <lastmod>2026-11-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+</urlset>

@@ -22,6 +22,7 @@ import { Language, Station, RailwayLine, OperatingRegion, TrainSchedule } from '
 import { translations } from '../../data/localization';
 import { STATIONS, TRAIN_SCHEDULES } from '../../data/timetableData';
 import { PredictiveStationInput } from '../common/PredictiveStationInput';
+import { RouteElevationChart } from '../common/RouteElevationChart';
 
 interface InteractiveMapViewProps {
   language: Language;
@@ -977,6 +978,11 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
             ))}
           </div>
         )}
+      </section>
+
+      {/* Popular Route Elevation Profile Visualizer */}
+      <section className="bg-[#FAF7F2] p-4 sm:p-5 rounded-2xl border border-[#DFD5C2] shadow-sm">
+        <RouteElevationChart defaultRoute="kandy-ella" />
       </section>
     </div>
   );

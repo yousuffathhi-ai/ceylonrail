@@ -155,7 +155,7 @@ export function interpretWmoCode(
 }
 
 // Calculate distance between two coordinates in km
-function calculateDistanceKm(
+export function calculateDistanceKm(
   lat1: number,
   lon1: number,
   lat2: number,

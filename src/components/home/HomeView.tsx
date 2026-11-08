@@ -11,14 +11,14 @@ import {
   TrendingUp,
   MapPin,
   ChevronRight,
-  CloudSun,
   History,
   ShieldCheck,
 } from 'lucide-react';
 import { Language, Station, TrainSchedule } from '../../types';
 import { translations } from '../../data/localization';
 import { STATIONS, TRAIN_SCHEDULES } from '../../data/timetableData';
-import { WeatherWidget } from '../common/WeatherWidget';
+import { RouteElevationChart } from '../common/RouteElevationChart';
+import { NearestStationWeatherWidget } from './NearestStationWeatherWidget';
 import { getRecentSearches } from '../../utils/offlineStorage';
 import { TravelTipsSection } from './TravelTipsSection';
 import { HeroBanner } from './HeroBanner';
@@ -412,63 +412,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           </section>
+
+          {/* Route Elevation Profile Interactive Explorer */}
+          <section className="bg-[#FAF7F2] rounded-2xl p-4 sm:p-5 border border-[#DFD5C2] shadow-sm">
+            <RouteElevationChart defaultRoute="kandy-ella" />
+          </section>
         </div>
 
-        {/* Right Column: Destination Weather, Next Departures, Travel Tips, AI Assistant (5/12 on lg, 4/12 on xl) */}
+        {/* Right Column: Nearest Station Weather (Live API), Next Departures, Travel Tips (5/12 on lg, 4/12 on xl) */}
         <div className="lg:col-span-5 xl:col-span-4 space-y-6">
-          {/* Destination Station Weather Forecast Widget */}
-          <section className="bg-[#FAF7F2] rounded-2xl p-4 sm:p-5 border border-[#DFD5C2] shadow-sm space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-lg bg-[#173024] text-[#D4A359]">
-                  <CloudSun className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2 className="text-xs sm:text-sm font-serif font-bold text-[#173024]">
-                    Destination Weather Forecast
-                  </h2>
-                  <p className="text-[11px] text-[#7A7468]">
-                    Live telemetry for{' '}
-                    <span className="font-semibold text-[#173024]">
-                      {STATIONS.find((s) => s.code === toCode)?.name_en || 'Destination'}
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <span className="text-[10px] font-mono text-[#5B7B6E] bg-[#EAE3D5] px-2 py-0.5 rounded border border-[#D5CAA4]">
-                Open-Meteo Live API
-              </span>
-            </div>
-
-            {/* Live Weather Card for Selected Destination */}
-            <WeatherWidget
-              stationName={STATIONS.find((s) => s.code === toCode)?.name_en || 'Kandy'}
-            />
-
-            {/* Quick Destination Switches */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 text-xs">
-              <span className="text-[11px] text-[#7A7468] shrink-0 font-medium">Quick Preview:</span>
-              {['KND', 'ELL', 'GLE', 'JAF', 'TCO', 'BDL', 'NOY'].map((code) => {
-                const st = STATIONS.find((s) => s.code === code);
-                if (!st) return null;
-                const isSelected = toCode === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => setToCode(code)}
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-all shrink-0 border ${
-                      isSelected
-                        ? 'bg-[#173024] text-[#D4A359] border-[#173024] font-bold'
-                        : 'bg-[#EDE7DA] text-[#4A463F] border-[#D5CAA4] hover:bg-[#E2DACB]'
-                    }`}
-                  >
-                    {st.name_en}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          {/* Live Weather at Nearest Railway Station (GPS + Open-Meteo API) */}
+          <NearestStationWeatherWidget
+            onStationSelect={(stName) => {
+              const matched = STATIONS.find(
+                (s) => s.name_en.toLowerCase() === stName.toLowerCase()
+              );
+              if (matched) {
+                setToCode(matched.code);
+              }
+            }}
+          />
 
           {/* "Next from Fort" Live Departure Ticker */}
           <section className="bg-[#FAF7F2] rounded-2xl p-4 sm:p-5 border border-[#DFD5C2] shadow-sm">

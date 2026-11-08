@@ -25,6 +25,7 @@ import { TRAIN_SCHEDULES } from './data/timetableData';
 import { checkUpcomingSavedDepartures, playStationChime, sendBrowserNotification } from './utils/notifications';
 import { getStoredTheme, saveTheme, applyThemeToDOM } from './utils/theme';
 import { getTodayDateString } from './utils/calendar';
+import { useSEO } from './hooks/useSEO';
 
 export default function App() {
   const [language, setLanguage] = useState<Language>('en');
@@ -62,20 +63,8 @@ export default function App() {
     }
   }, []);
 
-  // Dynamic Head Title Management for SEO & View Tracking
-  useEffect(() => {
-    const titles: Record<NavTab, string> = {
-      home: 'Ceylon Rail – Sri Lanka Railways Timetable & Travel Companion',
-      search: 'Search Trains & Timetables – Ceylon Rail',
-      'route-map': 'Interactive Route Map & Lines – Ceylon Rail',
-      map: 'Interactive Route Map & Lines – Ceylon Rail',
-      apps: 'Official Railway Apps & Services – Ceylon Rail',
-      heritage: 'Legendary Trains & SLR Heritage Archive – Ceylon Rail',
-      history: 'Legendary Trains & SLR Heritage Archive – Ceylon Rail',
-      saved: 'Saved Schedules & Bookmarks – Ceylon Rail',
-    };
-    document.title = titles[activeTab] || 'Ceylon Rail – Sri Lanka Railways Timetable & Travel Companion';
-  }, [activeTab]);
+  // Dynamic SEO Title, Meta Tags, Open Graph, and Structured Data
+  useSEO({ activeTab });
 
   useEffect(() => {
     applyThemeToDOM(theme);
