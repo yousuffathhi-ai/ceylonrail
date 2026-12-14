@@ -17,6 +17,7 @@ import {
   Mic,
   MicOff,
   Volume2,
+  Ticket,
 } from 'lucide-react';
 import {
   Language,
@@ -30,6 +31,7 @@ import { generateGoogleCalendarUrl } from '../../utils/calendar';
 import { toggleBookmark, isBookmarked } from '../../utils/offlineStorage';
 import { TrainComparisonModal } from './TrainComparisonModal';
 import { PredictiveStationInput } from '../common/PredictiveStationInput';
+import { useVoiceStationSearch } from '../../hooks/useVoiceStationSearch';
 
 interface SearchViewProps {
   language: Language;
@@ -38,6 +40,7 @@ interface SearchViewProps {
   initialLine?: RailwayLine | 'All';
   travelDate: string;
   onSelectTrain: (train: TrainSchedule) => void;
+  onBookTrain?: (train: TrainSchedule) => void;
   onBookmarkChanged?: () => void;
 }
 
@@ -48,6 +51,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
   initialLine = 'All',
   travelDate,
   onSelectTrain,
+  onBookTrain,
   onBookmarkChanged,
 }) => {
   const t = translations[language];
@@ -75,114 +79,27 @@ export const SearchView: React.FC<SearchViewProps> = ({
     if (initialLine !== undefined) setSelectedLine(initialLine);
   }, [initialLine]);
 
-  // Voice Search State
-  const [isListening, setIsListening] = useState<'from' | 'to' | 'both' | null>(null);
-  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-  const recognitionRef = useRef<any>(null);
-
-  // Best-match station helper
-  const matchStationName = (spoken: string): string => {
-    const clean = spoken.toLowerCase().trim();
-    if (clean.includes('colombo') || clean.includes('fort')) return 'Colombo Fort';
-    if (clean.includes('kandy')) return 'Kandy';
-    if (clean.includes('ella')) return 'Ella';
-    if (clean.includes('galle')) return 'Galle';
-    if (clean.includes('badulla')) return 'Badulla';
-    if (clean.includes('jaffna')) return 'Jaffna';
-    if (clean.includes('nanu') || clean.includes('nuwara') || clean.includes('eliya')) return 'Nanu Oya';
-    if (clean.includes('matara')) return 'Matara';
-    if (clean.includes('anuradhapura')) return 'Anuradhapura';
-    if (clean.includes('trinco') || clean.includes('trincomalee')) return 'Trincomalee';
-    if (clean.includes('batticaloa')) return 'Batticaloa';
-    if (clean.includes('beliatta')) return 'Beliatta';
-    if (clean.includes('polgahawela')) return 'Polgahawela';
-    if (clean.includes('hatton')) return 'Hatton';
-    if (clean.includes('hikkaduwa')) return 'Hikkaduwa';
-
-    // Fuzzy search against station dictionary
-    const found = STATIONS.find((s) => s.name_en.toLowerCase().includes(clean) || clean.includes(s.name_en.toLowerCase()));
-    return found ? found.name_en : spoken;
-  };
-
-  const startVoiceSearch = (target: 'from' | 'to' | 'both') => {
-    setVoiceError(null);
-    setVoiceTranscript(null);
-
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setVoiceError('Speech recognition is not supported in this browser. Please type station name.');
-      setTimeout(() => setVoiceError(null), 5000);
-      return;
-    }
-
-    try {
-      if (recognitionRef.current) {
-        recognitionRef.current.abort();
+  // Hands-Free Web Speech API Voice Search Hook
+  const {
+    isListening,
+    interimTranscript,
+    finalTranscript: voiceTranscript,
+    voiceError,
+    startListening: startVoiceSearch,
+    stopListening: stopVoiceSearch,
+  } = useVoiceStationSearch({
+    language,
+    onResult: (match, target) => {
+      if (target === 'from' && match.from) {
+        setFromQuery(match.from);
+      } else if (target === 'to' && match.to) {
+        setToQuery(match.to);
+      } else {
+        if (match.from) setFromQuery(match.from);
+        if (match.to) setToQuery(match.to);
       }
-
-      const recognition = new SpeechRecognition();
-      recognitionRef.current = recognition;
-      recognition.lang = language === 'si' ? 'si-LK' : language === 'ta' ? 'ta-LK' : 'en-US';
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-
-      setIsListening(target);
-
-      recognition.onresult = (event: any) => {
-        const text = event.results[0][0].transcript;
-        setVoiceTranscript(text);
-
-        if (target === 'from') {
-          setFromQuery(matchStationName(text));
-        } else if (target === 'to') {
-          setToQuery(matchStationName(text));
-        } else if (target === 'both') {
-          // Parse "from X to Y" or "X to Y"
-          const parts = text.toLowerCase().split(/\s+(?:to|until|towards|and)\s+/);
-          if (parts.length >= 2) {
-            setFromQuery(matchStationName(parts[0].replace(/^(from|departing)\s+/i, '')));
-            setToQuery(matchStationName(parts[1]));
-          } else {
-            // Default to matching To or From
-            setFromQuery(matchStationName(text));
-          }
-        }
-
-        setTimeout(() => {
-          setIsListening(null);
-          setVoiceTranscript(null);
-        }, 1500);
-      };
-
-      recognition.onerror = (event: any) => {
-        setIsListening(null);
-        if (event.error !== 'no-speech') {
-          setVoiceError(`Voice input: ${event.error}. Please try speaking clearly.`);
-          setTimeout(() => setVoiceError(null), 4000);
-        }
-      };
-
-      recognition.onend = () => {
-        setIsListening(null);
-      };
-
-      recognition.start();
-    } catch (err) {
-      setIsListening(null);
-      setVoiceError('Could not access microphone.');
-      setTimeout(() => setVoiceError(null), 4000);
-    }
-  };
-
-  const stopVoiceSearch = () => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-      setIsListening(null);
-    }
-  };
+    },
+  });
 
   const handleToggleCompare = (e: React.MouseEvent, trainId: string) => {
     e.stopPropagation();
@@ -390,38 +307,41 @@ export const SearchView: React.FC<SearchViewProps> = ({
           </div>
         </div>
 
-        {/* Voice Search Quick Bar & Feedback */}
+        {/* Voice Search Quick Bar & Live Transcript Feedback */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => (isListening === 'both' ? stopVoiceSearch() : startVoiceSearch('both'))}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+            className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
               isListening === 'both'
-                ? 'bg-red-600 text-white shadow-xs animate-pulse'
+                ? 'bg-red-600 text-white shadow-xs'
                 : 'bg-[#ECE5D8] hover:bg-[#E2DACB] text-[#2C2925] border border-[#D5CAA4]'
             }`}
           >
-            <Mic className="w-3.5 h-3.5 text-[#D4A359]" />
+            {isListening === 'both' ? (
+              <MicOff className="w-3.5 h-3.5 text-white" />
+            ) : (
+              <Mic className="w-3.5 h-3.5 text-[#B87D28]" />
+            )}
             <span>
               {isListening === 'both'
-                ? 'Listening... Speak route (e.g. "Colombo to Kandy")'
-                : 'Dictate Route with Voice'}
+                ? 'Tap to Stop · Speak "Colombo to Ella"'
+                : 'Hands-Free Voice Search'}
             </span>
           </button>
 
           {isListening && (
-            <div className="flex items-center gap-1.5 text-xs text-red-700 dark:text-red-400 font-medium">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+            <div className="flex items-center gap-1.5 text-xs text-red-700 font-medium">
+              <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+              <span>
+                {interimTranscript ? `"${interimTranscript}"...` : 'Listening for station names...'}
               </span>
-              <span>Listening to your speech...</span>
             </div>
           )}
 
           {voiceTranscript && (
             <div className="text-xs text-[#2F7E4E] font-medium flex items-center gap-1">
-              <Check className="w-3.5 h-3.5" /> Heard: "{voiceTranscript}"
+              <Check className="w-3.5 h-3.5" /> Heard: &ldquo;{voiceTranscript}&rdquo;
             </div>
           )}
 
@@ -584,6 +504,20 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {onBookTrain && train.train_type !== 'Normal' && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onBookTrain(train);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#173024] hover:bg-[#234534] text-[#D4A359] transition-colors flex items-center gap-1 text-[11px] font-semibold"
+                        title="Open Express Seat Booking Assistant"
+                      >
+                        <Ticket className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Book</span>
+                      </button>
+                    )}
+
                     {/* Compare select button */}
                     <button
                       onClick={(e) => handleToggleCompare(e, train.train_id)}

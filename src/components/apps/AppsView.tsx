@@ -29,6 +29,7 @@ interface AppsViewProps {
   onOpenFareCalc: () => void;
   onOpenConductor: () => void;
   onOpenPlatformHelper: () => void;
+  onOpenBooking?: () => void;
   onNavigateToTab: (tab: 'home' | 'search' | 'route-map' | 'heritage' | 'saved') => void;
 }
 
@@ -90,6 +91,7 @@ export const AppsView: React.FC<AppsViewProps> = ({
   onOpenFareCalc,
   onOpenConductor,
   onOpenPlatformHelper,
+  onOpenBooking,
   onNavigateToTab,
 }) => {
   const t = translations[language];
@@ -139,13 +141,23 @@ export const AppsView: React.FC<AppsViewProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenBooking && (
+              <button
+                type="button"
+                onClick={onOpenBooking}
+                className="bg-[#D4A359] hover:bg-[#C2924A] text-[#173024] font-bold text-xs px-4 py-2.5 rounded-xl shadow-sm transition-transform active:scale-95 flex items-center gap-2 cursor-pointer"
+              >
+                <Ticket className="w-4 h-4 text-[#173024]" />
+                <span>Book Express Seat</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenPlanner}
-              className="bg-[#D4A359] hover:bg-[#C2924A] text-[#173024] font-bold text-xs px-4 py-2.5 rounded-xl shadow-sm transition-transform active:scale-95 flex items-center gap-2 cursor-pointer"
+              className="bg-[#234534] hover:bg-[#2C5540] text-[#F4F0EA] font-bold text-xs px-4 py-2.5 rounded-xl border border-[#3C6C54] shadow-sm transition-transform active:scale-95 flex items-center gap-2 cursor-pointer"
             >
-              <Route className="w-4 h-4 text-[#173024]" />
+              <Route className="w-4 h-4 text-[#D4A359]" />
               <span>Multi-Stop Planner</span>
             </button>
           </div>
@@ -263,11 +275,15 @@ export const AppsView: React.FC<AppsViewProps> = ({
             </div>
           </div>
 
-          {/* Card 5: Official SLR Seat Reservation Bridge */}
-          <a
-            href="https://seatreservation.railway.gov.lk"
-            target="_blank"
-            rel="noopener noreferrer"
+          {/* Card 5: Interactive Express Seat Booking Assistant & SLR Bridge */}
+          <div
+            onClick={() => {
+              if (onOpenBooking) {
+                onOpenBooking();
+              } else {
+                window.open('https://seatreservation.railway.gov.lk', '_blank', 'noopener,noreferrer');
+              }
+            }}
             className="bg-[#FAF7F2] hover:bg-[#F3EDE2] border border-[#DDD3BF] p-4 rounded-xl shadow-xs cursor-pointer transition-all hover:shadow-md hover:border-[#C7BAA0] flex flex-col justify-between group active:scale-[0.98]"
           >
             <div>
@@ -275,20 +291,28 @@ export const AppsView: React.FC<AppsViewProps> = ({
                 <Ticket className="w-5 h-5 text-[#B45309]" />
               </div>
               <h4 className="font-serif font-bold text-[#173024] text-sm group-hover:text-[#2D503E]">
-                Official SLR Booking Portal
+                Express Seat Booking Assistant
               </h4>
               <p className="text-xs text-[#5D584F] mt-1 line-clamp-2">
-                Direct official web portal to book 30 days in advance for Ella Odyssey, Podi Menike,
-                and 1st Class Saloons.
+                Pick scenic coach seats, check the 30-day SLR booking window, generate a reservation pass, and open the official SLR portal.
               </p>
             </div>
             <div className="flex items-center justify-between pt-3 mt-3 border-t border-[#E8DFCC] text-xs font-semibold text-[#173024]">
-              <span className="text-[11px] text-[#7A7468]">seatreservation.railway.gov.lk</span>
+              <a
+                href="https://seatreservation.railway.gov.lk"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="text-[11px] text-[#7A7468] hover:text-[#173024] flex items-center gap-1"
+              >
+                <span>SLR Official</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
               <span className="flex items-center gap-1 text-[#B45309]">
-                Book Online <ExternalLink className="w-3.5 h-3.5" />
+                Launch Assistant <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
-          </a>
+          </div>
 
           {/* Card 6: Interactive Route Map Quick Switch */}
           <div

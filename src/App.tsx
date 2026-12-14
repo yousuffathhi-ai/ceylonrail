@@ -12,10 +12,12 @@ import { FareCalculatorModal } from './components/fare/FareCalculatorModal';
 import { GeminiConductorModal } from './components/ai/GeminiConductorModal';
 import { TripPlannerModal } from './components/planner/TripPlannerModal';
 import { PlatformHelperModal } from './components/platform/PlatformHelperModal';
+import { TicketReservationModal } from './components/booking/TicketReservationModal';
 import { DepartureAlertBanner, ActiveAlertData } from './components/common/DepartureAlertBanner';
-import { Language, Station, TrainSchedule, RailwayLine, AppTheme } from './types';
+import { Language, Station, TrainSchedule, RailwayLine, AppTheme, SeatClass } from './types';
 import {
   getBookmarks,
+  getReservations,
   addRecentSearch,
   getSimulatedDelayState,
   setSimulatedDelayState,
@@ -44,6 +46,10 @@ export default function App() {
   const [isConductorOpen, setIsConductorOpen] = useState(false);
   const [isTripPlannerOpen, setIsTripPlannerOpen] = useState(false);
   const [isPlatformHelperOpen, setIsPlatformHelperOpen] = useState(false);
+  const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [bookingTrain, setBookingTrain] = useState<TrainSchedule | null>(null);
+  const [bookingClass, setBookingClass] = useState<SeatClass | undefined>(undefined);
+  const [reservationVersion, setReservationVersion] = useState(0);
 
   // 15-Minute Departure Alert
   const [activeAlert, setActiveAlert] = useState<ActiveAlertData | null>(null);
@@ -53,7 +59,13 @@ export default function App() {
   const [delayState, setDelayState] = useState<DelayState>('ON_TIME');
 
   const updateSavedCount = () => {
-    setSavedCount(getBookmarks().length);
+    setSavedCount(getBookmarks().length + getReservations().length);
+  };
+
+  const openBookingModal = (train?: TrainSchedule, seatClass?: SeatClass) => {
+    setBookingTrain(train || null);
+    setBookingClass(seatClass);
+    setIsBookingOpen(true);
   };
 
   // Single-URL SPA Architecture: Guarantee browser URL remains strictly on the base domain
@@ -193,6 +205,7 @@ export default function App() {
               onExploreLine={handleExploreLine}
               onOpenFareCalc={() => setIsFareCalcOpen(true)}
               onOpenConductor={() => setIsConductorOpen(true)}
+              onOpenBooking={(train) => openBookingModal(train)}
             />
           </div>
         )}
@@ -206,6 +219,7 @@ export default function App() {
               initialLine={searchLine}
               travelDate={travelDate}
               onSelectTrain={(train) => setSelectedTrain(train)}
+              onBookTrain={(train) => openBookingModal(train)}
               onBookmarkChanged={updateSavedCount}
             />
           </div>
@@ -217,6 +231,7 @@ export default function App() {
               language={language}
               onSelectStation={handleSelectStationFromMap}
               onSelectTrain={(train) => setSelectedTrain(train)}
+              onBookTrain={(train) => openBookingModal(train)}
             />
           </div>
         )}
@@ -229,6 +244,7 @@ export default function App() {
               onOpenFareCalc={() => setIsFareCalcOpen(true)}
               onOpenConductor={() => setIsConductorOpen(true)}
               onOpenPlatformHelper={() => setIsPlatformHelperOpen(true)}
+              onOpenBooking={() => openBookingModal()}
               onNavigateToTab={(tab) => setActiveTab(tab)}
             />
           </div>
@@ -250,6 +266,8 @@ export default function App() {
               onSelectTrain={(train) => setSelectedTrain(train)}
               onRerunSearch={(from, to, date) => handleSearchTrains(from, to, date)}
               onBookmarkChanged={updateSavedCount}
+              onOpenBooking={() => openBookingModal()}
+              reservationVersion={reservationVersion}
             />
           </div>
         )}
@@ -264,6 +282,11 @@ export default function App() {
           travelDate={travelDate}
           delayState={delayState}
           onBookmarkChanged={updateSavedCount}
+          onBookTrain={(train, seatClass, date) => {
+            setTravelDate(date);
+            setSelectedTrain(null);
+            openBookingModal(train, seatClass);
+          }}
         />
       )}
 
@@ -306,6 +329,21 @@ export default function App() {
           onClose={() => setIsPlatformHelperOpen(false)}
           language={language}
           initialStationCode="FOT"
+        />
+      )}
+
+      {/* Express Ticket Reservation & Seat Booking Assistant Modal */}
+      {isBookingOpen && (
+        <TicketReservationModal
+          onClose={() => setIsBookingOpen(false)}
+          language={language}
+          initialTrain={bookingTrain}
+          initialClass={bookingClass}
+          initialDate={travelDate}
+          onReservationSaved={() => {
+            setReservationVersion((v) => v + 1);
+            updateSavedCount();
+          }}
         />
       )}
 

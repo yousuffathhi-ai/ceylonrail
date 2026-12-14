@@ -14,14 +14,19 @@ import {
   Bell,
   BellRing,
   Volume2,
+  Ticket,
+  Copy,
+  FileDown,
 } from 'lucide-react';
-import { Language, SavedJourney, TrainSchedule } from '../../types';
+import { Language, SavedJourney, TicketReservation, TrainSchedule } from '../../types';
 import { translations } from '../../data/localization';
 import {
   getBookmarks,
   toggleBookmark,
   getRecentSearches,
   clearRecentSearches,
+  getReservations,
+  deleteReservation,
   RecentSearchItem,
 } from '../../utils/offlineStorage';
 import { TRAIN_SCHEDULES } from '../../data/timetableData';
@@ -39,6 +44,8 @@ interface SavedViewProps {
   onSelectTrain: (train: TrainSchedule) => void;
   onRerunSearch: (from: string, to: string, date: string) => void;
   onBookmarkChanged: () => void;
+  onOpenBooking?: () => void;
+  reservationVersion?: number;
 }
 
 export const SavedView: React.FC<SavedViewProps> = ({
@@ -46,18 +53,23 @@ export const SavedView: React.FC<SavedViewProps> = ({
   onSelectTrain,
   onRerunSearch,
   onBookmarkChanged,
+  onOpenBooking,
+  reservationVersion = 0,
 }) => {
   const t = translations[language];
 
   const [bookmarks, setBookmarks] = useState<SavedJourney[]>([]);
+  const [reservations, setReservations] = useState<TicketReservation[]>([]);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
   const [syncedId, setSyncedId] = useState<string | null>(null);
+  const [copiedResId, setCopiedResId] = useState<string | null>(null);
   const [alertStates, setAlertStates] = useState<Record<string, boolean>>({});
   const [testedAlertId, setTestedAlertId] = useState<string | null>(null);
 
   const refreshData = () => {
     const bms = getBookmarks();
     setBookmarks(bms);
+    setReservations(getReservations());
     setRecentSearches(getRecentSearches());
     const states: Record<string, boolean> = {};
     bms.forEach((b) => {
@@ -87,7 +99,52 @@ export const SavedView: React.FC<SavedViewProps> = ({
 
   useEffect(() => {
     refreshData();
-  }, []);
+  }, [reservationVersion]);
+
+  const handleDeleteReservation = (id: string) => {
+    deleteReservation(id);
+    refreshData();
+    onBookmarkChanged();
+  };
+
+  const formatReservationSlip = (res: TicketReservation) =>
+    [
+      '========================================',
+      '   CEYLON RAIL - EXPRESS SEAT PASS      ',
+      '========================================',
+      `Booking Ref : ${res.referenceCode}`,
+      `Train       : #${res.trainId} ${res.trainName}`,
+      `Route       : ${res.fromStation} -> ${res.toStation}`,
+      `Date        : ${res.travelDate} | Dep: ${res.departureTime}`,
+      `Class       : ${res.seatClass} (${res.coachName})`,
+      `Seats       : ${res.seats.join(', ')}`,
+      `Passenger   : ${res.passengerName} (NIC/PP: ${res.nicOrPassport})`,
+      `Est. Total  : LKR ${res.totalFareLkr.toLocaleString()}`,
+      'Portal      : https://seatreservation.railway.gov.lk',
+      '========================================',
+    ].join('\n');
+
+  const handleCopyReservation = async (res: TicketReservation) => {
+    try {
+      await navigator.clipboard.writeText(formatReservationSlip(res));
+      setCopiedResId(res.id);
+      setTimeout(() => setCopiedResId(null), 2500);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleDownloadReservation = (res: TicketReservation) => {
+    const blob = new Blob([formatReservationSlip(res)], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${res.referenceCode}-ceylon-rail.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const handleRemoveBookmark = (journey: SavedJourney) => {
     toggleBookmark({
@@ -153,6 +210,141 @@ export const SavedView: React.FC<SavedViewProps> = ({
             SQLite Web-Store
           </span>
         </div>
+      </section>
+
+      {/* Saved Ticket Reservations & Express Seat Passes */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm sm:text-base font-serif font-bold text-[#173024] flex items-center gap-2">
+            <Ticket className="w-4 h-4 text-[#B8863A]" />
+            <span>Saved Seat Passes ({reservations.length})</span>
+          </h3>
+          {onOpenBooking && (
+            <button
+              type="button"
+              onClick={onOpenBooking}
+              className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-[#173024] hover:bg-[#234635] text-[#D4A359] transition-colors cursor-pointer"
+            >
+              + New Reservation
+            </button>
+          )}
+        </div>
+
+        {reservations.length === 0 ? (
+          <div className="bg-[#FAF7F2] rounded-2xl p-5 text-center border border-[#DFD5C2] text-[#7A7468] text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span>No saved seat reservations yet. Plan an express seat layout before booking on the official SLR portal.</span>
+            {onOpenBooking && (
+              <button
+                type="button"
+                onClick={onOpenBooking}
+                className="px-3.5 py-2 rounded-xl bg-[#EAE3D5] hover:bg-[#DDD4C1] text-[#173024] font-semibold border border-[#CDBE9F] shrink-0 cursor-pointer"
+              >
+                Open Seat Assistant
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {reservations.map((res) => (
+              <div
+                key={res.id}
+                className="bg-[#FAF7F2] rounded-2xl p-4 border border-[#D4A359]/60 shadow-2xs space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2 border-b border-[#E8E0D0] pb-2.5">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[#173024] text-[#D4A359]">
+                        {res.referenceCode}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#1E5638] bg-[#E3EFEA] px-2 py-0.5 rounded border border-[#B8D7C8]">
+                        {res.seatClass}
+                      </span>
+                    </div>
+                    <h4 className="font-serif font-bold text-sm text-[#173024] mt-1">
+                      #{res.trainId} {res.trainName}
+                    </h4>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div className="text-xs font-bold text-[#173024]">
+                      LKR {res.totalFareLkr.toLocaleString()}
+                    </div>
+                    <div className="text-[10px] text-[#7A7468]">{res.travelDate}</div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs text-[#4A463F]">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#7A7468] block">Route</span>
+                    <span className="font-semibold text-[#1F2923]">
+                      {res.fromStation} ➔ {res.toStation}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#7A7468] block">Coach & Seats</span>
+                    <span className="font-mono font-bold text-[#173024]">
+                      {res.coachName} • {res.seats.join(', ')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#7A7468] block">Passenger</span>
+                    <span className="font-medium text-[#1F2923] truncate block">
+                      {res.passengerName} ({res.nicOrPassport})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-[#7A7468] block">Departure</span>
+                    <span className="font-mono font-semibold text-[#173024]">{res.departureTime}</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E8E0D0]">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyReservation(res)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DDD4C1] text-[#173024] text-xs font-medium cursor-pointer"
+                    >
+                      {copiedResId === res.id ? (
+                        <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedResId === res.id ? 'Copied' : 'Copy'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadReservation(res)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAE3D5] hover:bg-[#DDD4C1] text-[#173024] text-xs font-medium cursor-pointer"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      <span>Slip</span>
+                    </button>
+
+                    <a
+                      href="https://seatreservation.railway.gov.lk"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#173024] hover:bg-[#234635] text-white text-xs font-medium"
+                    >
+                      <span>SLR</span>
+                      <ExternalLink className="w-3 h-3 text-[#D4A359]" />
+                    </a>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReservation(res.id)}
+                    className="p-1.5 rounded-lg text-[#8C4A4A] hover:bg-[#F2DCDC] transition-colors cursor-pointer"
+                    title="Delete saved pass"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Bookmarked Trains */}

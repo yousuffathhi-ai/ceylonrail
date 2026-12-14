@@ -179,3 +179,27 @@ export interface WeatherAlert {
   delay_risk?: 'NONE' | 'LOW' | 'MEDIUM' | 'HIGH';
   message?: string;
 }
+
+export interface TicketReservation {
+  id: string;
+  referenceCode: string;
+  trainId: string;
+  trainName: string;
+  line: RailwayLine;
+  fromStation: string;
+  toStation: string;
+  travelDate: string;
+  departureTime: string;
+  arrivalTime: string;
+  seatClass: SeatClass;
+  coachName: string;
+  seats: string[];
+  passengerName: string;
+  nicOrPassport: string;
+  phone: string;
+  email: string;
+  totalFareLkr: number;
+  scenicSideTip?: string;
+  createdAt: number;
+}
+

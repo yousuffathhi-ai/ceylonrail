@@ -14,6 +14,7 @@ import {
   FileDown,
   ListTodo,
   Share2,
+  Ticket,
 } from 'lucide-react';
 import { TrainSchedule, Language, SeatClass } from '../../types';
 import { translations } from '../../data/localization';
@@ -35,6 +36,7 @@ interface TrainDetailModalProps {
   travelDate: string;
   delayState: DelayState;
   onBookmarkChanged?: () => void;
+  onBookTrain?: (train: TrainSchedule, seatClass: SeatClass, date: string) => void;
 }
 
 export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
@@ -44,6 +46,7 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
   travelDate,
   delayState,
   onBookmarkChanged,
+  onBookTrain,
 }) => {
   if (!train) return null;
 
@@ -410,20 +413,45 @@ export const TrainDetailModal: React.FC<TrainDetailModalProps> = ({
         </div>
 
         {/* Modal Action Footer */}
-        <div className="p-4 bg-[#EDE7DA] border-t border-[#D5CCB8] flex items-center justify-between gap-3">
-          <a
-            href="https://seatreservation.railway.gov.lk"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-1 flex items-center justify-center gap-2 bg-[#173024] hover:bg-[#204031] text-white font-medium py-2.5 px-4 rounded-xl text-xs sm:text-sm transition-all shadow-sm"
-          >
-            <span>{t.bookTickets}</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#D4A359]" />
-          </a>
+        <div className="p-4 bg-[#EDE7DA] border-t border-[#D5CCB8] flex items-center justify-between gap-2.5 flex-wrap sm:flex-nowrap">
+          {onBookTrain && train.train_type !== 'Normal' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onBookTrain(train, selectedClass, travelDate)}
+                className="flex-1 min-h-[42px] flex items-center justify-center gap-2 bg-[#173024] hover:bg-[#204031] text-white font-semibold py-2.5 px-4 rounded-xl text-xs sm:text-sm transition-all shadow-sm cursor-pointer"
+              >
+                <Ticket className="w-4 h-4 text-[#D4A359]" />
+                <span>Seat Booking Assistant</span>
+              </button>
+
+              <a
+                href="https://seatreservation.railway.gov.lk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-[#FAF7F2] hover:bg-[#E5DEC9] text-[#173024] border border-[#C8C0AF] flex items-center gap-1.5 transition-colors"
+                title="Open Official SLR Seat Reservation Portal"
+              >
+                <span>SLR Portal</span>
+                <ExternalLink className="w-3.5 h-3.5 text-[#B8863A]" />
+              </a>
+            </>
+          ) : (
+            <a
+              href="https://seatreservation.railway.gov.lk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-h-[42px] flex items-center justify-center gap-2 bg-[#173024] hover:bg-[#204031] text-white font-medium py-2.5 px-4 rounded-xl text-xs sm:text-sm transition-all shadow-sm"
+            >
+              <span>{t.bookTickets}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-[#D4A359]" />
+            </a>
+          )}
 
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-[#DCD4C3] hover:bg-[#CEC3B0] text-[#3A3731] transition-colors"
+            className="min-h-[42px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium bg-[#DCD4C3] hover:bg-[#CEC3B0] text-[#3A3731] transition-colors cursor-pointer"
           >
             {t.close}
           </button>

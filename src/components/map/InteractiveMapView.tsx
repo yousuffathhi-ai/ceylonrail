@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   MapPin,
   ZoomIn,
@@ -17,17 +17,27 @@ import {
   Activity,
   Mountain,
   Ruler,
+  Gauge,
+  Play,
+  Pause,
+  Radio,
+  Ticket,
 } from 'lucide-react';
 import { Language, Station, RailwayLine, OperatingRegion, TrainSchedule } from '../../types';
 import { translations } from '../../data/localization';
 import { STATIONS, TRAIN_SCHEDULES } from '../../data/timetableData';
 import { PredictiveStationInput } from '../common/PredictiveStationInput';
 import { RouteElevationChart } from '../common/RouteElevationChart';
+import {
+  computeSimulatedTrainTelemetry,
+  LiveTrainTelemetry,
+} from '../../utils/liveTrainTelemetry';
 
 interface InteractiveMapViewProps {
   language: Language;
   onSelectStation: (station: Station) => void;
   onSelectTrain?: (train: TrainSchedule) => void;
+  onBookTrain?: (train: TrainSchedule) => void;
 }
 
 // Coordinate mapping for Sri Lanka SVG
@@ -79,6 +89,7 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
   language,
   onSelectStation,
   onSelectTrain,
+  onBookTrain,
 }) => {
   const t = translations[language];
 
@@ -90,9 +101,32 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
   );
   const [zoom, setZoom] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showNetworkInfo, setShowNetworkInfo] = useState(false);
   const [showLiveTrains, setShowLiveTrains] = useState(true);
   const [showLandmarks, setShowLandmarks] = useState(true);
+
+  // Live GPS simulation state
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [isTrackingPlaying, setIsTrackingPlaying] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 5>(1);
+  const [selectedLiveTrainId, setSelectedLiveTrainId] = useState<string>('1005');
+
+  useEffect(() => {
+    if (!isTrackingPlaying || !showLiveTrains) return;
+    const timer = setInterval(() => {
+      setElapsedSeconds((prev) => prev + playbackSpeed);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isTrackingPlaying, playbackSpeed, showLiveTrains]);
+
+  const liveTrains: LiveTrainTelemetry[] = useMemo(
+    () => computeSimulatedTrainTelemetry(elapsedSeconds),
+    [elapsedSeconds]
+  );
+
+  const selectedLiveTrain = useMemo(
+    () => liveTrains.find((tr) => tr.trainId === selectedLiveTrainId) || liveTrains[0] || null,
+    [liveTrains, selectedLiveTrainId]
+  );
 
   // Distance calculator mode (measure distance between 2 stations)
   const [measureMode, setMeasureMode] = useState(false);
@@ -505,13 +539,15 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
         )}
       </section>
 
-      {/* SVG Canvas Container */}
-      <div className="relative w-full bg-[#EAE4D7] rounded-2xl border border-[#D8CEBA] overflow-hidden shadow-inner flex items-center justify-center p-2 min-h-[500px] sm:min-h-[620px]">
-        {/* SVG Graphic */}
-        <div
-          className="transition-transform duration-300 ease-out origin-center"
-          style={{ transform: `scale(${zoom})` }}
-        >
+      {/* Main Responsive Map & Live GPS Telemetry Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* SVG Canvas Container (7 cols on Desktop) */}
+        <div className="lg:col-span-7 relative w-full bg-[#EAE4D7] rounded-2xl border border-[#D8CEBA] overflow-hidden shadow-inner flex items-center justify-center p-2 min-h-[500px] sm:min-h-[640px]">
+          {/* SVG Graphic */}
+          <div
+            className="transition-transform duration-300 ease-out origin-center"
+            style={{ transform: `scale(${zoom})` }}
+          >
           <svg
             width={SVG_WIDTH}
             height={SVG_HEIGHT}
@@ -753,62 +789,71 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
               </g>
             )}
 
-            {/* Simulated Live Train Telemetry Positions */}
+            {/* Simulated Live GPS Train Telemetry Positions */}
             {showLiveTrains && (
               <g className="live-trains-layer select-none">
-                {/* Train 1: Podi Menike near Nanu Oya */}
-                <g
-                  transform="translate(305, 480)"
-                  className="cursor-pointer"
-                  onClick={() => {
-                    const tr = TRAIN_SCHEDULES.find((s) => s.train_id === '1005');
-                    if (tr && onSelectTrain) onSelectTrain(tr);
-                  }}
-                >
-                  <circle r="12" fill="#D4A359" opacity="0.3" className="animate-ping" />
-                  <circle r="6" fill="#173024" stroke="#D4A359" strokeWidth="2" />
-                  <circle r="2" fill="#D4A359" />
-                  <rect x={9} y={-9} width="95" height="16" rx="4" fill="#173024" stroke="#D4A359" strokeWidth="1" opacity="0.95" />
-                  <text x={14} y={2.5} fontSize="7.5" fontWeight="bold" fill="#D4A359">
-                    🚆 #1005 Podi Menike
-                  </text>
-                </g>
+                {liveTrains.map((tr) => {
+                  const pos = latLonToSvg(tr.latitude, tr.longitude);
+                  const isFocused = selectedLiveTrainId === tr.trainId;
+                  const shortLabel = `#${tr.trainId} · ${tr.speedKmh} km/h`;
+                  const labelWidth = shortLabel.length * 4.9 + 14;
 
-                {/* Train 2: Ruhunu Kumari near Galle */}
-                <g
-                  transform="translate(180, 595)"
-                  className="cursor-pointer"
-                  onClick={() => {
-                    const tr = TRAIN_SCHEDULES.find((s) => s.train_id === '8058');
-                    if (tr && onSelectTrain) onSelectTrain(tr);
-                  }}
-                >
-                  <circle r="12" fill="#00838F" opacity="0.3" className="animate-ping" />
-                  <circle r="6" fill="#00838F" stroke="#FFFFFF" strokeWidth="2" />
-                  <circle r="2" fill="#FFFFFF" />
-                  <rect x={9} y={-9} width="105" height="16" rx="4" fill="#00838F" stroke="#FFFFFF" strokeWidth="1" opacity="0.95" />
-                  <text x={14} y={2.5} fontSize="7.5" fontWeight="bold" fill="#FFFFFF">
-                    🌊 #8058 Ruhunu Kumari
-                  </text>
-                </g>
+                  return (
+                    <g
+                      key={tr.trainId}
+                      transform={`translate(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`}
+                      className="cursor-pointer transition-transform duration-700 ease-linear"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedLiveTrainId(tr.trainId);
+                      }}
+                    >
+                      {isFocused && (
+                        <circle
+                          r="15"
+                          fill={tr.color}
+                          opacity="0.28"
+                          className="animate-ping"
+                        />
+                      )}
 
-                {/* Train 3: Yal Devi near Anuradhapura */}
-                <g
-                  transform="translate(230, 230)"
-                  className="cursor-pointer"
-                  onClick={() => {
-                    const tr = TRAIN_SCHEDULES.find((s) => s.train_id === '4077');
-                    if (tr && onSelectTrain) onSelectTrain(tr);
-                  }}
-                >
-                  <circle r="12" fill="#1565C0" opacity="0.3" className="animate-ping" />
-                  <circle r="6" fill="#1565C0" stroke="#FFFFFF" strokeWidth="2" />
-                  <circle r="2" fill="#FFFFFF" />
-                  <rect x={9} y={-9} width="90" height="16" rx="4" fill="#1565C0" stroke="#FFFFFF" strokeWidth="1" opacity="0.95" />
-                  <text x={14} y={2.5} fontSize="7.5" fontWeight="bold" fill="#FFFFFF">
-                    🏛️ #4077 Yal Devi
-                  </text>
-                </g>
+                      {/* Outer GPS Pin Ring */}
+                      <circle
+                        r={isFocused ? 8 : 6}
+                        fill="#173024"
+                        stroke={isFocused ? '#D4A359' : '#FFFFFF'}
+                        strokeWidth={isFocused ? 2.5 : 1.8}
+                      />
+
+                      {/* Heading Vector Arrow */}
+                      <g transform={`rotate(${tr.headingDeg})`}>
+                        <polygon points="0,-5 3.5,3 0,1.5 -3.5,3" fill="#D4A359" />
+                      </g>
+
+                      {/* Floating Speed & ID Tag */}
+                      <g transform="translate(10, -9)">
+                        <rect
+                          width={labelWidth}
+                          height="16"
+                          rx="4"
+                          fill={isFocused ? '#173024' : '#FAF7F2'}
+                          stroke={isFocused ? '#D4A359' : tr.color}
+                          strokeWidth="1.2"
+                        />
+                        <text
+                          x="6"
+                          y="10.5"
+                          fontSize="7.5"
+                          fontWeight="bold"
+                          fontFamily="monospace"
+                          fill={isFocused ? '#D4A359' : '#173024'}
+                        >
+                          {shortLabel}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })}
               </g>
             )}
           </svg>
@@ -816,17 +861,16 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
 
         {/* Selected Station Inspection Card */}
         {selectedStation && (
-          <div className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-80 bg-[#FAF7F2] p-4 rounded-2xl border-2 border-[#173024] shadow-2xl text-xs space-y-2.5 animate-fadeIn z-20">
+          <div className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-72 bg-[#FAF7F2] p-3.5 rounded-2xl border-2 border-[#173024] shadow-xl text-xs space-y-2 animate-fadeIn z-20">
             {/* Header badges */}
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#173024] text-[#D4A359]">
-                  {selectedStation.code}
-                </span>
+              <div className="flex items-center gap-1.5 text-[11px] font-mono text-[#5A5751]">
+                <span className="font-bold text-[#173024]">{selectedStation.code}</span>
                 {selectedStation.distance_from_fort_km !== undefined && (
-                  <span className="text-[10px] font-mono font-semibold bg-[#EFE9DC] px-2 py-0.5 rounded border border-[#DDD4C2] text-[#4A463E]">
-                    {selectedStation.distance_from_fort_km.toFixed(1)} km from Fort
-                  </span>
+                  <>
+                    <span>·</span>
+                    <span>{selectedStation.distance_from_fort_km.toFixed(1)} km from Fort</span>
+                  </>
                 )}
               </div>
 
@@ -838,50 +882,44 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
                     color: REGION_COLORS[selectedStation.operating_region].primary,
                   }}
                 >
-                  {selectedStation.operating_region} Region
+                  {selectedStation.operating_region}
                 </span>
               )}
             </div>
 
             {/* Name */}
             <div>
-              <h3 className="font-serif font-bold text-base text-[#173024]">
+              <h3 className="font-serif font-bold text-sm text-[#173024]">
                 {selectedStation.name_en}
               </h3>
               <p className="text-[11px] text-[#69655E]">
-                {selectedStation.name_si} • {selectedStation.name_ta}
+                {selectedStation.name_si} · {selectedStation.name_ta}
               </p>
             </div>
 
             {/* Stats: Elevation & Platforms */}
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#E8E1D3] text-[11px]">
+            <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-[#E8E1D3] text-[11px]">
               <div>
-                <span className="text-[#7A7468] block flex items-center gap-1">
-                  <Mountain className="w-3 h-3 text-[#5B7B6E]" />
-                  Elevation
-                </span>
-                <span className="font-bold text-[#173024] font-mono">
+                <span className="text-[#7A7468] block">Elevation</span>
+                <span className="font-bold text-[#173024] font-mono tabular-nums">
                   {selectedStation.elevation_m || 5} m ({Math.round((selectedStation.elevation_m || 5) * 3.28)} ft)
                 </span>
               </div>
               <div>
-                <span className="text-[#7A7468] block flex items-center gap-1">
-                  <Train className="w-3 h-3 text-[#C88A35]" />
-                  Line & Platforms
-                </span>
+                <span className="text-[#7A7468] block">Line & Platforms</span>
                 <span className="font-bold text-[#173024]">
-                  {selectedStation.platforms || 2} Pl. • {selectedStation.line}
+                  {selectedStation.platforms || 2} Pl. · {selectedStation.line}
                 </span>
               </div>
             </div>
 
             {/* Serving Trains Preview */}
             {stationDepartures.length > 0 && (
-              <div className="pt-1 border-t border-[#E8E1D3] space-y-1">
+              <div className="pt-1.5 border-t border-[#E8E1D3] space-y-1">
                 <span className="text-[10px] uppercase font-bold text-[#7A7468] block">
                   Departures via {selectedStation.name_en}
                 </span>
-                <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
+                <div className="space-y-1 max-h-20 overflow-y-auto pr-1">
                   {stationDepartures.map((tr) => (
                     <div
                       key={tr.train_id}
@@ -896,7 +934,7 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
                           {tr.train_name}
                         </span>
                       </div>
-                      <span className="font-mono font-bold text-[#5B7B6E] shrink-0 ml-1">
+                      <span className="font-mono font-bold text-[#5B7B6E] shrink-0 ml-1 tabular-nums">
                         {tr.departure_time}
                       </span>
                     </div>
@@ -908,13 +946,205 @@ export const InteractiveMapView: React.FC<InteractiveMapViewProps> = ({
             {/* Action button */}
             <button
               onClick={() => onSelectStation(selectedStation)}
-              className="w-full mt-1 flex items-center justify-center gap-1.5 bg-[#173024] hover:bg-[#254A36] text-white py-2 rounded-xl text-xs font-semibold shadow-xs transition-colors"
+              className="w-full min-h-[38px] mt-1 flex items-center justify-center gap-1.5 bg-[#173024] hover:bg-[#254A36] text-white py-2 rounded-xl text-xs font-semibold shadow-xs transition-colors"
             >
-              <span>Explore All Trains for this Station</span>
+              <span>Explore Trains for Station</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#D4A359]" />
             </button>
           </div>
         )}
+      </div>
+
+        {/* Live GPS Train Telemetry Sidebar (5 cols on Desktop) */}
+        <div className="lg:col-span-5 space-y-4">
+          <section className="bg-[#FAF7F2] rounded-2xl p-4 sm:p-5 border border-[#DFD5C2] shadow-sm space-y-4">
+            {/* Panel Header + Simulation Controls */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E8E1D3]">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-[#173024] text-[#D4A359] flex items-center justify-center shrink-0">
+                  <Radio className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-serif font-bold text-[#173024]">
+                    Simulated Live GPS Tracking
+                  </h3>
+                  <p className="text-[11px] text-[#6E685D]">
+                    Real-time coordinates, speed &amp; corridor heading
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsTrackingPlaying(!isTrackingPlaying)}
+                  className="min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-lg bg-[#EFE9DC] hover:bg-[#E2DACB] border border-[#D5CAA4] text-[#173024] text-xs font-semibold flex items-center gap-1 transition-colors"
+                  title={isTrackingPlaying ? 'Pause GPS simulation' : 'Resume GPS simulation'}
+                >
+                  {isTrackingPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{isTrackingPlaying ? 'Live' : 'Paused'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlaybackSpeed((s) => (s === 1 ? 5 : 1))}
+                  className={`min-h-[36px] px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold transition-colors ${
+                    playbackSpeed === 5
+                      ? 'bg-[#173024] text-[#D4A359] border-[#173024]'
+                      : 'bg-[#EFE9DC] text-[#4A463F] border-[#D5CAA4] hover:bg-[#E2DACB]'
+                  }`}
+                  title="Toggle simulation playback speed"
+                >
+                  {playbackSpeed}x
+                </button>
+              </div>
+            </div>
+
+            {/* Active Train GPS Telemetry Card */}
+            {selectedLiveTrain && (
+              <div className="bg-[#173024] text-[#F4F0EA] rounded-xl p-4 border border-[#2B4E3C] space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-[#D4A359] font-mono font-bold">
+                      <span>#{selectedLiveTrain.trainId}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{selectedLiveTrain.line}</span>
+                    </div>
+                    <h4 className="font-serif font-bold text-base text-white mt-0.5">
+                      {selectedLiveTrain.trainName}
+                    </h4>
+                  </div>
+
+                  <div className="text-right">
+                    <div className="text-[10px] text-[#A7C2B3] uppercase tracking-wider">Status</div>
+                    <div className="text-xs font-semibold text-[#86EFAC]">
+                      {selectedLiveTrain.status}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Coordinates & Speed Grid */}
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#274838] text-xs">
+                  <div className="bg-[#102219] rounded-lg p-2.5 border border-[#274838]">
+                    <span className="text-[10px] text-[#9BB5A7] block">GPS Coordinates</span>
+                    <span className="font-mono font-bold text-white tabular-nums text-[12px]">
+                      {selectedLiveTrain.latitude.toFixed(4)}° N, {selectedLiveTrain.longitude.toFixed(4)}° E
+                    </span>
+                  </div>
+
+                  <div className="bg-[#102219] rounded-lg p-2.5 border border-[#274838]">
+                    <span className="text-[10px] text-[#9BB5A7] block flex items-center gap-1">
+                      <Gauge className="w-3 h-3 text-[#D4A359]" />
+                      Current Speed
+                    </span>
+                    <span className="font-mono font-bold text-[#D4A359] tabular-nums text-sm">
+                      {selectedLiveTrain.speedKmh} km/h
+                    </span>
+                  </div>
+
+                  <div className="bg-[#102219] rounded-lg p-2.5 border border-[#274838]">
+                    <span className="text-[10px] text-[#9BB5A7] block">Bearing &amp; Altitude</span>
+                    <span className="font-mono font-semibold text-[#E2ECE5] tabular-nums">
+                      {selectedLiveTrain.headingDeg}° {selectedLiveTrain.headingCardinal} · {selectedLiveTrain.elevationM} m
+                    </span>
+                  </div>
+
+                  <div className="bg-[#102219] rounded-lg p-2.5 border border-[#274838]">
+                    <span className="text-[10px] text-[#9BB5A7] block">Next Stop ETA</span>
+                    <span className="font-semibold text-[#E2ECE5] truncate block">
+                      {selectedLiveTrain.nextStation} ({selectedLiveTrain.nextStationEtaMins}m)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Route Progress Bar */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#BDD1C6]">
+                    <span className="truncate">{selectedLiveTrain.currentSection}</span>
+                    <span className="font-mono tabular-nums shrink-0 ml-2">
+                      {selectedLiveTrain.distanceCoveredKm} / {selectedLiveTrain.totalDistanceKm} km
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#102219] overflow-hidden">
+                    <div
+                      className="h-full bg-[#D4A359] transition-all duration-700"
+                      style={{ width: `${selectedLiveTrain.progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Direct Actions */}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrain?.(selectedLiveTrain.schedule)}
+                    className="min-h-[38px] bg-[#234534] hover:bg-[#2C5641] text-white text-xs font-semibold rounded-lg px-3 py-1.5 transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-[#D4A359]" />
+                    <span>View Schedule</span>
+                  </button>
+                  {onBookTrain && (
+                    <button
+                      type="button"
+                      onClick={() => onBookTrain(selectedLiveTrain.schedule)}
+                      className="min-h-[38px] bg-[#D4A359] hover:bg-[#C2924A] text-[#173024] text-xs font-bold rounded-lg px-3 py-1.5 transition-colors flex items-center justify-center gap-1.5"
+                    >
+                      <Ticket className="w-3.5 h-3.5" />
+                      <span>Book Seat</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Tracked Express Fleet List */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#173024]">Active Tracked Expresses ({liveTrains.length})</span>
+                <span className="text-[11px] text-[#7A7468]">Tap to focus GPS telemetry</span>
+              </div>
+
+              <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                {liveTrains.map((tr) => {
+                  const isActive = tr.trainId === selectedLiveTrainId;
+                  return (
+                    <button
+                      key={tr.trainId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLiveTrainId(tr.trainId);
+                        if (!showLiveTrains) setShowLiveTrains(true);
+                      }}
+                      className={`w-full text-left p-2.5 rounded-xl border transition-colors flex items-center justify-between gap-2 ${
+                        isActive
+                          ? 'bg-[#EFE9DC] border-[#173024]'
+                          : 'bg-[#F2ECE0] border-[#DFD5C2] hover:bg-[#EBE3D3]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className="font-mono font-bold text-[#173024]">#{tr.trainId}</span>
+                          <span className="font-semibold text-[#173024] truncate">{tr.trainName}</span>
+                        </div>
+                        <div className="text-[11px] text-[#6E685D] font-mono tabular-nums truncate mt-0.5">
+                          {tr.latitude.toFixed(4)}° N, {tr.longitude.toFixed(4)}° E · {tr.nextStation}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-bold text-xs text-[#173024] tabular-nums">
+                          {tr.speedKmh} km/h
+                        </div>
+                        <div className="text-[10px] text-[#5B7B6E] font-medium">
+                          {tr.elevationM} m alt
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </div>
       </div>
 
       {/* Official Map Legend */}

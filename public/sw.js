@@ -1,16 +1,6 @@
-self.options = {
-    "domain": "5gvci.com",
-    "zoneId": 12146916
-}
-self.lary = ""
-importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw')
-try {
-  importScripts('https://quge5.com/act/files/service-worker.min.js?r=sw');
-} catch (e) {}
-
 // Ceylon Rail Service Worker - Offline Route Map & Schedule Caching Strategy
-const CACHE_NAME = 'ceylon-rail-v2';
-const MAP_CACHE_NAME = 'ceylon-rail-map-data-v2';
+const CACHE_NAME = 'ceylon-rail-v3';
+const MAP_CACHE_NAME = 'ceylon-rail-map-data-v3';
 
 const CRITICAL_ASSETS = [
   '/',

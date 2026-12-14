@@ -13,6 +13,11 @@ import {
   ChevronRight,
   History,
   ShieldCheck,
+  Mic,
+  MicOff,
+  Volume2,
+  Ticket,
+  Check,
 } from 'lucide-react';
 import { Language, Station, TrainSchedule } from '../../types';
 import { translations } from '../../data/localization';
@@ -23,6 +28,7 @@ import { getRecentSearches } from '../../utils/offlineStorage';
 import { TravelTipsSection } from './TravelTipsSection';
 import { HeroBanner } from './HeroBanner';
 import { getTodayDateString, getTomorrowDateString } from '../../utils/calendar';
+import { useVoiceStationSearch } from '../../hooks/useVoiceStationSearch';
 
 interface HomeViewProps {
   language: Language;
@@ -31,6 +37,7 @@ interface HomeViewProps {
   onExploreLine: (line: string) => void;
   onOpenFareCalc: () => void;
   onOpenConductor: () => void;
+  onOpenBooking?: (train?: TrainSchedule) => void;
 }
 
 const POPULAR_ROUTES = [
@@ -49,6 +56,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onExploreLine,
   onOpenFareCalc,
   onOpenConductor,
+  onOpenBooking,
 }) => {
   const t = translations[language];
 
@@ -61,6 +69,43 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const [date, setDate] = useState(todayStr);
   const [recentSearches, setRecentSearches] = useState<{ id: string; from: string; to: string; date?: string }[]>([]);
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+
+  const {
+    isListening,
+    interimTranscript,
+    voiceError,
+    isSupported: isVoiceSupported,
+    startListening,
+    stopListening,
+  } = useVoiceStationSearch({
+    language,
+    onResult: (result, target) => {
+      const matchedFrom = result.from
+        ? STATIONS.find((s) => s.name_en.toLowerCase() === result.from!.toLowerCase())
+        : undefined;
+      const matchedTo = result.to
+        ? STATIONS.find((s) => s.name_en.toLowerCase() === result.to!.toLowerCase())
+        : undefined;
+
+      if (matchedFrom) setFromCode(matchedFrom.code);
+      if (matchedTo) setToCode(matchedTo.code);
+
+      if (target === 'both' && matchedFrom && matchedTo) {
+        setVoiceFeedback(`Route heard: ${matchedFrom.name_en} ➔ ${matchedTo.name_en}`);
+        setTimeout(() => {
+          onSearchTrains(matchedFrom.name_en, matchedTo.name_en, date);
+        }, 450);
+      } else if (matchedFrom || matchedTo) {
+        const label = matchedFrom ? `Origin: ${matchedFrom.name_en}` : `Destination: ${matchedTo?.name_en}`;
+        setVoiceFeedback(`Matched ${label}`);
+        setTimeout(() => setVoiceFeedback(null), 3500);
+      } else {
+        setVoiceFeedback(`Heard "${result.transcript}" — select closest station below.`);
+        setTimeout(() => setVoiceFeedback(null), 3500);
+      }
+    },
+  });
 
   useEffect(() => {
     try {
@@ -116,25 +161,115 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="lg:col-span-7 xl:col-span-8 space-y-6">
           {/* Search Widget Card - Solid Crisp Styling */}
           <section className="bg-[#FAF7F2] rounded-2xl p-4 sm:p-6 border border-[#DFD5C2] shadow-sm relative overflow-hidden">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#173024]" />
                 <h2 className="text-base sm:text-lg font-serif font-bold text-[#173024]">
                   {t.findTrains}
                 </h2>
               </div>
-              <span className="text-[11px] font-mono text-[#5B7B6E] bg-[#EAE3D5] px-2.5 py-1 rounded-md border border-[#D5CAA4] font-semibold">
-                Offline Timetable Engine
-              </span>
+
+              <div className="flex items-center gap-2">
+                {isVoiceSupported && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isListening === 'both'
+                        ? stopListening()
+                        : startListening('both')
+                    }
+                    className={`min-h-[36px] flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      isListening === 'both'
+                        ? 'bg-[#B91C1C] text-white border-[#B91C1C] animate-pulse shadow-xs'
+                        : 'bg-[#173024] text-[#D4A359] border-[#173024] hover:bg-[#254C3A]'
+                    }`}
+                    title='Speak route e.g. "Colombo Fort to Ella"'
+                  >
+                    {isListening === 'both' ? (
+                      <MicOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {isListening === 'both' ? 'Listening...' : 'Voice Route'}
+                    </span>
+                  </button>
+                )}
+
+                <span className="hidden sm:inline-block text-[11px] font-mono text-[#5B7B6E] bg-[#EAE3D5] px-2.5 py-1 rounded-md border border-[#D5CAA4] font-semibold">
+                  Offline Timetable
+                </span>
+              </div>
             </div>
+
+            {/* Voice Recognition Live Status */}
+            {(isListening || interimTranscript || voiceFeedback || voiceError) && (
+              <div
+                className={`mb-3.5 px-3.5 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                  voiceError
+                    ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]'
+                    : voiceFeedback
+                    ? 'bg-[#E3EFEA] text-[#173024] border-[#B8D7C8]'
+                    : 'bg-[#F2ECE0] text-[#173024] border-[#D4A359]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {voiceFeedback ? (
+                    <Check className="w-4 h-4 text-[#16A34A] shrink-0" />
+                  ) : (
+                    <Volume2 className={`w-4 h-4 shrink-0 ${isListening ? 'text-[#B91C1C] animate-pulse' : 'text-[#C88A35]'}`} />
+                  )}
+                  <span className="truncate font-medium">
+                    {voiceError
+                      ? voiceError
+                      : voiceFeedback
+                      ? voiceFeedback
+                      : interimTranscript
+                      ? `Hearing: "${interimTranscript}"`
+                      : isListening === 'both'
+                      ? 'Speak full route (e.g. "Colombo to Kandy" or "Trains to Ella")...'
+                      : `Speak ${isListening === 'from' ? 'origin' : 'destination'} station name...`}
+                  </span>
+                </div>
+                {isListening && (
+                  <button
+                    type="button"
+                    onClick={stopListening}
+                    className="px-2.5 py-1 rounded-lg bg-[#173024] text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                  >
+                    Stop
+                  </button>
+                )}
+              </div>
+            )}
 
             <form onSubmit={handleSearchSubmit} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-[1fr,auto,1fr] gap-2 items-center">
                 {/* From Station */}
                 <div className="bg-[#F2ECE0] p-2.5 rounded-xl border border-[#D5CAA4] focus-within:border-[#173024] transition-colors">
-                  <label className="text-[10px] uppercase font-bold text-[#6E685D] block mb-0.5 tracking-wider">
-                    {t.from}
-                  </label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] uppercase font-bold text-[#6E685D] tracking-wider">
+                      {t.from}
+                    </label>
+                    {isVoiceSupported && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isListening === 'from'
+                            ? stopListening()
+                            : startListening('from')
+                        }
+                        className={`p-1 rounded-md transition-colors cursor-pointer ${
+                          isListening === 'from'
+                            ? 'bg-[#B91C1C] text-white animate-pulse'
+                            : 'text-[#6E685D] hover:text-[#173024] hover:bg-[#E5DEC9]'
+                        }`}
+                        title="Speak origin station"
+                      >
+                        <Mic className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={fromCode}
                     onChange={(e) => setFromCode(e.target.value)}
@@ -152,7 +287,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   type="button"
                   onClick={handleSwap}
-                  className="w-8 h-8 rounded-full bg-[#173024] hover:bg-[#254C3A] text-white flex items-center justify-center self-center justify-self-center shadow-xs transition-transform active:rotate-180 cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-[#173024] hover:bg-[#254C3A] text-white flex items-center justify-center self-center justify-self-center shadow-xs transition-transform active:rotate-180 cursor-pointer"
                   title={t.swapStations}
                 >
                   <ArrowRightLeft className="w-3.5 h-3.5 text-[#D4A359]" />
@@ -160,9 +295,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 {/* To Station */}
                 <div className="bg-[#F2ECE0] p-2.5 rounded-xl border border-[#D5CAA4] focus-within:border-[#173024] transition-colors">
-                  <label className="text-[10px] uppercase font-bold text-[#6E685D] block mb-0.5 tracking-wider">
-                    {t.to}
-                  </label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] uppercase font-bold text-[#6E685D] tracking-wider">
+                      {t.to}
+                    </label>
+                    {isVoiceSupported && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isListening === 'to'
+                            ? stopListening()
+                            : startListening('to')
+                        }
+                        className={`p-1 rounded-md transition-colors cursor-pointer ${
+                          isListening === 'to'
+                            ? 'bg-[#B91C1C] text-white animate-pulse'
+                            : 'text-[#6E685D] hover:text-[#173024] hover:bg-[#E5DEC9]'
+                        }`}
+                        title="Speak destination station"
+                      >
+                        <Mic className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={toCode}
                     onChange={(e) => setToCode(e.target.value)}
@@ -183,7 +338,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setDate(todayStr)}
-                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border active:scale-95 shadow-2xs ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border active:scale-95 shadow-2xs cursor-pointer ${
                       date === todayStr
                         ? 'bg-[#173024] text-[#D4A359] border-[#173024]'
                         : 'bg-[#EAE3D5] text-[#4A463F] border-[#D6CDBC] hover:bg-[#DDD5C5]'
@@ -195,7 +350,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setDate(tomorrowStr)}
-                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border active:scale-95 shadow-2xs ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all border active:scale-95 shadow-2xs cursor-pointer ${
                       date === tomorrowStr
                         ? 'bg-[#173024] text-[#D4A359] border-[#173024]'
                         : 'bg-[#EAE3D5] text-[#4A463F] border-[#D6CDBC] hover:bg-[#DDD5C5]'
@@ -209,7 +364,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     return (
                       <label className="relative inline-flex items-center cursor-pointer">
                         <div
-                          className={`min-h-[38px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-2xs transition-colors border select-none pointer-events-none ${
+                          className={`min-h-[40px] flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-2xs transition-colors border select-none pointer-events-none ${
                             isCustom
                               ? 'bg-[#173024] text-white border-[#173024]'
                               : 'bg-[#EAE3D5] text-[#24211C] border-[#D6CDBC] hover:border-[#173024]'
@@ -241,13 +396,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   })()}
                 </div>
 
-                <button
-                  type="submit"
-                  className="flex-1 sm:flex-none min-h-[40px] flex items-center justify-center gap-2 bg-[#173024] hover:bg-[#234534] text-[#F4F0EA] font-semibold text-xs sm:text-sm px-6 py-2 rounded-xl shadow-sm transition-all transform active:scale-98 cursor-pointer"
-                >
-                  <Search className="w-4 h-4 text-[#D4A359]" />
-                  <span>{t.findTrains}</span>
-                </button>
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  {onOpenBooking && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBooking()}
+                      className="min-h-[42px] flex items-center justify-center gap-1.5 bg-[#EAE3D5] hover:bg-[#DDD4C1] text-[#173024] font-semibold text-xs sm:text-sm px-4 py-2 rounded-xl border border-[#CDBE9F] shadow-2xs transition-all cursor-pointer"
+                      title="Open Express Seat Booking Assistant"
+                    >
+                      <Ticket className="w-4 h-4 text-[#B8863A]" />
+                      <span>Book Seats</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="flex-1 sm:flex-none min-h-[42px] flex items-center justify-center gap-2 bg-[#173024] hover:bg-[#234534] text-[#F4F0EA] font-semibold text-xs sm:text-sm px-6 py-2 rounded-xl shadow-sm transition-all transform active:scale-98 cursor-pointer"
+                  >
+                    <Search className="w-4 h-4 text-[#D4A359]" />
+                    <span>{t.findTrains}</span>
+                  </button>
+                </div>
               </div>
 
               {/* 3 Most Recent Train Searches Quick Actions */}

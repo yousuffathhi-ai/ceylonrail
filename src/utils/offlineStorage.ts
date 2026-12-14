@@ -1,8 +1,9 @@
-import { SavedJourney } from '../types';
+import { SavedJourney, TicketReservation } from '../types';
 
 const BOOKMARKS_KEY = 'ceylon_rail_bookmarks_v1';
 const RECENT_SEARCHES_KEY = 'ceylon_rail_recent_searches_v1';
 const DELAY_SIMULATION_KEY = 'ceylon_rail_delay_simulation_v1';
+const RESERVATIONS_KEY = 'ceylon_rail_reservations_v1';
 
 export interface RecentSearchItem {
   id: string;
@@ -111,5 +112,33 @@ export function setSimulatedDelayState(state: DelayState): void {
     localStorage.setItem(DELAY_SIMULATION_KEY, state);
   } catch {
     // Ignore
+  }
+}
+
+export function getReservations(): TicketReservation[] {
+  try {
+    const data = localStorage.getItem(RESERVATIONS_KEY);
+    return data ? JSON.parse(data) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveReservation(reservation: TicketReservation): void {
+  try {
+    const current = getReservations();
+    current.unshift(reservation);
+    localStorage.setItem(RESERVATIONS_KEY, JSON.stringify(current.slice(0, 20)));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function deleteReservation(id: string): void {
+  try {
+    const updated = getReservations().filter((r) => r.id !== id);
+    localStorage.setItem(RESERVATIONS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
   }
 }
